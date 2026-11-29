@@ -32,6 +32,8 @@ export const getAllProductVariants = async (query = {}) => {
       : null;
 
     const lowStock = query.lowStock === "true";
+    const outOfStock = query.outOfStock === "true";
+    const availableStock = query.availableStock === "true";
 
     const search =
       typeof query.search === "string" ? query.search.trim().slice(0, 100) : "";
@@ -41,6 +43,8 @@ export const getAllProductVariants = async (query = {}) => {
       offset,
       fulfillmentType,
       lowStock,
+      outOfStock,
+      availableStock,
       search,
     });
 

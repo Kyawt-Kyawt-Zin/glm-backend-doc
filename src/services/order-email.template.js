@@ -2,6 +2,7 @@ import { createCustomerOrderLink, pickupMapLink } from "./customer-links.js";
 
 const statusMessages = {
   confirmed: "Your order has been confirmed.",
+  ready_for_delivery: "Your order is ready for delivery.",
   out_for_delivery: "Your order is out for delivery.",
   ready_for_pickup:
     "Your order is ready for pickup. Please check your pickup details in your account.",
@@ -22,6 +23,8 @@ export const createOrderStatusEmail = ({
   fulfillmentType,
   pickupTimeSlot,
   isCorrection = false,
+  pendingBankAmount,
+  bankPaymentReadyMs,
   siteUrl,
 }) => {
   // Return nothing for statuses that should not trigger an email.
@@ -43,6 +46,14 @@ export const createOrderStatusEmail = ({
       ? `\nView pickup details: ${createCustomerOrderLink(orderId, { pickup: true, siteUrl })}\n`
       : "";
 
+  const paymentRequired = ["ready_for_delivery", "ready_for_pickup"].includes(status) && pendingBankAmount != null && Number.isFinite(Number(pendingBankAmount));
+  let paymentLine = "";
+  if (paymentRequired) {
+    const readyMs = Number(bankPaymentReadyMs);
+    const deadline = readyMs > 0 ? new Intl.DateTimeFormat("en-AE", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" }).format(new Date(readyMs + 48 * 60 * 60 * 1000)) + " Dubai time" : "within 48 hours";
+    paymentLine = "\nBank transfer due: AED " + Number(pendingBankAmount).toFixed(2) + " by " + deadline + ". If you need more time, contact us.\nUpload your receipt: " + createCustomerOrderLink(orderId, { payment: true, siteUrl }) + "\n";
+  }
+
   return {
     subject: "Your Golden Loom Myanmar order update",
     text: `${greeting}
@@ -52,7 +63,7 @@ ${isCorrection ? "Correction: " : ""}${statusMessages[status]}
 Order reference: ${orderNumber}
 
 View your order: ${orderLink}
-${pickupLine}
+${pickupLine}${paymentLine}
 
 Golden Loom Myanmar`,
   };

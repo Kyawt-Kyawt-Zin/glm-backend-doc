@@ -6,7 +6,7 @@ import { createOrderStatusEmail, createPickupConfirmationEmail } from "./order-e
 import { createWelcomeEmail } from "./welcome-email.template.js";
 import { waitUntil } from "@vercel/functions";
 
-const supportedStatuses = new Set(["confirmed", "out_for_delivery", "ready_for_pickup", "delivered", "picked_up", "cancelled"]);
+const supportedStatuses = new Set(["confirmed", "ready_for_delivery", "out_for_delivery", "ready_for_pickup", "delivered", "picked_up", "cancelled"]);
 
 // The job and the order change are saved together on the same transaction.
 export const enqueueOrderEmail = async (connection, orderId, kind, payload) => {
@@ -50,7 +50,7 @@ export const processEmailJob = async (id) => {
       if (users[0]?.email) { recipient = users[0].email; message = createWelcomeEmail(users[0].full_name); }
     }
     if (order && order.customer_email && job.kind === "status" && order.status === payload.status) {
-      message = createOrderStatusEmail({ fullName: order.customer_name, orderNumber: order.order_number, orderId: order.id, status: payload.status, deliveryMethod: order.delivery_method, fulfillmentType: order.fulfillment_type, pickupTimeSlot: order.pickup_time_slot, isCorrection: payload.isCorrection });
+      message = createOrderStatusEmail({ fullName: order.customer_name, orderNumber: order.order_number, orderId: order.id, status: payload.status, deliveryMethod: order.delivery_method, fulfillmentType: order.fulfillment_type, pickupTimeSlot: order.pickup_time_slot, pendingBankAmount: order.pending_bank_amount, bankPaymentReadyMs: order.bank_payment_ready_ms, isCorrection: payload.isCorrection });
     } else if (order && order.customer_email && job.kind === "pickup" && order.delivery_method === "pickup" && order.pickup_time_slot === payload.pickupTimeSlot && !["cancelled", "delivered", "picked_up"].includes(order.status)) {
       message = createPickupConfirmationEmail({ fullName: order.customer_name, orderNumber: order.order_number, orderId: order.id, pickupTimeSlot: payload.pickupTimeSlot, updated: payload.updated });
     }

@@ -4,6 +4,7 @@ export const createCustomerOrderLink = (
   orderId,
   {
     pickup = false,
+    payment = false,
     siteUrl = process.env.CUSTOMER_SITE_URL || defaultSite,
   } = {},
 ) => {
@@ -24,6 +25,7 @@ export const createCustomerOrderLink = (
   }
   const url = new URL(`/account/orders/${orderId}`, base.origin);
   if (pickup) url.hash = "pickup";
+  else if (payment) url.hash = "bank-payment";
   return url.href;
 };
 

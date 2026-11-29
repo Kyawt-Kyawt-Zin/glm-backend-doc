@@ -10,6 +10,7 @@ test("receipt submission updates the order summary without overwriting later sta
   let paymentStatus = "pending";
   const connection = { execute: async (sql, args) => {
     if (sql.includes("UPDATE payments")) { assert.equal(args[4], 17); paymentStatus = "submitted"; return [{ affectedRows: 1 }]; }
+    if (sql.includes("payment_submitted")) return [{ affectedRows: 0 }];
     assert.match(sql, /o\.payment_status = 'deposit_pending'/);
     assert.deepEqual(args, [17]);
     if (orderStatus === "deposit_pending") orderStatus = "deposit_submitted";

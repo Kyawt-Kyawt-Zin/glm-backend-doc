@@ -1,3 +1,4 @@
+import { clearExpiredInStockHolds } from "./in-stock-holds.service.js";
 import * as Response from "../config/response.helper.js";
 import * as catalogRepository from "../repositories/catalog.repository.js";
 import {
@@ -10,6 +11,7 @@ const allowedGenders = ["men", "women", "unisex"];
 
 export const getPublicCatalogProducts = async (query = {}) => {
   try {
+    await clearExpiredInStockHolds();
     const { page, limit, offset } = getPagination(query);
 
     const search =
@@ -71,6 +73,7 @@ export const getPublicCatalogProducts = async (query = {}) => {
 
 export const getPublicCatalogProductBySlug = async (slug) => {
   try {
+    await clearExpiredInStockHolds();
     const normalizedSlug =
       typeof slug === "string" ? slug.trim().toLowerCase().slice(0, 120) : "";
 

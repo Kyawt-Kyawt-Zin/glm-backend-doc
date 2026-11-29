@@ -12,6 +12,7 @@ export const findPendingDeposits = async () => {
         payments.order_id,
         payments.amount,
         payments.payment_method,
+        payments.payment_type,
         payments.status,
         payments.created_at,
 
@@ -25,7 +26,8 @@ export const findPendingDeposits = async () => {
       FROM payments
       INNER JOIN orders ON orders.id = payments.order_id
       INNER JOIN users ON users.id = orders.user_id
-      WHERE payments.payment_type = 'deposit'
+      WHERE payments.payment_type IN ('deposit', 'remaining_balance', 'full_payment')
+        AND payments.payment_method = 'bank_transfer'
         AND payments.status = 'submitted'
         AND orders.status <> 'cancelled'
       ORDER BY payments.created_at ASC
@@ -187,6 +189,10 @@ export const submitDepositProof = async ({
       paymentId,
     ],
   );
+  await connection.execute(
+    "UPDATE orders AS o INNER JOIN payments AS p ON p.order_id = o.id SET o.payment_status = 'payment_submitted' WHERE p.id = ? AND p.payment_type IN ('full_payment', 'remaining_balance') AND o.payment_status IN ('unpaid', 'deposit_confirmed')",
+    [paymentId],
+  );
   // Keep the order-level summary aligned with the submitted payment. Do not
   // overwrite a later state such as confirmed or refunded.
   await connection.execute(
@@ -222,6 +228,10 @@ export const confirmDeposit = async ({
   );
 };
 
+export const setOrderPaid = async (connection, orderId) => {
+  await connection.execute("UPDATE orders SET payment_status = 'paid' WHERE id = ? AND payment_status NOT IN ('refunded', 'refund_pending')", [orderId]);
+};
+
 export const setOrderDepositConfirmed = async (connection, orderId) => {
   await connection.execute(
     `
@@ -254,7 +264,8 @@ export const findRefundPendingPayments = async () => {
       FROM payments
       INNER JOIN orders ON orders.id = payments.order_id
       INNER JOIN users ON users.id = orders.user_id
-      WHERE payments.payment_type = 'deposit'
+      WHERE payments.payment_type IN ('deposit', 'remaining_balance', 'full_payment')
+        AND payments.payment_method = 'bank_transfer'
         AND payments.status = 'confirmed'
         AND orders.status = 'cancelled'
         AND orders.payment_status = 'refund_pending'
@@ -275,6 +286,7 @@ export const findRefundablePaymentByIdForUpdate = async (
         payments.id,
         payments.order_id,
         payments.payment_type,
+        payments.payment_method,
         payments.amount,
         payments.status AS payment_record_status,
 
@@ -316,14 +328,20 @@ export const completeRefund = async ({
 };
 
 export const setOrderRefunded = async (connection, orderId) => {
-  await connection.execute(
+  const [result] = await connection.execute(
     `
       UPDATE orders
       SET payment_status = 'refunded'
-      WHERE id = ?
+      WHERE id = ? AND NOT EXISTS (
+        SELECT 1 FROM payments p WHERE p.order_id = orders.id
+          AND p.payment_method = 'bank_transfer'
+          AND p.payment_type IN ('deposit', 'remaining_balance', 'full_payment')
+          AND p.status = 'confirmed'
+      )
     `,
     [orderId],
   );
+  return result.affectedRows > 0;
 };
 
 export const createPaymentProofUpload = async ({

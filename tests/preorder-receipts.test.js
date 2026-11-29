@@ -10,6 +10,7 @@ const { default: app } = await import("../src/app.js");
 
 let order = { id: 1, order_number: "TEST-1", status: "confirmed", fulfillment_type: "preorder", payment_status: "deposit_confirmed", delivery_method: "pickup", total_amount: 100, deposit_amount: 20 };
 let received = 0;
+let cancellationPending = false;
 let commits = 0;
 let rollbacks = 0;
 const connection = {
@@ -22,6 +23,7 @@ const connection = {
     if (sql.startsWith("SELECT id, quantity FROM order_items")) return [values[0] === 10 && values[1] === 1 ? [{ id: 10, quantity: 2 }] : []];
     if (sql.startsWith("UPDATE order_items SET preorder_received_quantity")) { received = values[0]; return [{ affectedRows: 1 }]; }
     if (sql.includes("FROM orders") && sql.includes("users.full_name AS customer_name")) { assert.match(sql, /FOR UPDATE/); return [[order]]; }
+    if (sql.startsWith("SELECT id FROM order_change_requests")) return [cancellationPending ? [{ id: 7 }] : []];
     if (sql.startsWith("SELECT id FROM order_items") && sql.includes("preorder_received_quantity > 0")) return [received > 0 ? [{ id: 10 }] : []];
     throw new Error("Unexpected transaction SQL: " + sql);
   },
@@ -70,6 +72,16 @@ test("reserved items cannot be stranded by correcting an order back to pending",
   assert.match((await response.json()).message, /received items reserved/i);
 });
 
+test("pending cancellation blocks advancing and correcting order status", async () => {
+  cancellationPending = true;
+  order = { ...order, status: "confirmed" };
+  const advance = await fetch(base + "/1/status", { method: "PATCH", headers: headers("staff"), body: JSON.stringify({ status: "processing" }) });
+  assert.equal(advance.status, 409);
+  assert.match((await advance.json()).message, /pending cancellation/i);
+  const correction = await fetch(base + "/1/status-correction", { method: "PATCH", headers: headers("admin"), body: JSON.stringify({ status: "pending", reason: "Incorrect order status" }) });
+  assert.equal(correction.status, 409);
+  cancellationPending = false;
+});
 test("completed orders and in-stock orders cannot change preorder received quantities", async () => {
   order = { ...order, status: "delivered" };
   assert.equal((await update(1)).status, 400);

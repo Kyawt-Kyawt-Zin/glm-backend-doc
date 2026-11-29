@@ -85,10 +85,18 @@ export const getOverviewStats = async () => {
         FROM payments
         INNER JOIN orders
           ON orders.id = payments.order_id
-        WHERE payments.payment_type = 'deposit'
+        WHERE payments.payment_type IN ('deposit', 'remaining_balance', 'full_payment')
+          AND payments.payment_method = 'bank_transfer'
           AND payments.status = 'submitted'
           AND orders.status <> 'cancelled'
       ) AS pending_deposits,
+
+      (
+        SELECT COUNT(*) FROM orders o
+        WHERE o.status IN ('ready_for_delivery', 'ready_for_pickup')
+          AND EXISTS (SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.payment_method='bank_transfer' AND p.payment_type IN ('full_payment','remaining_balance') AND p.status='pending')
+          AND (SELECT UNIX_TIMESTAMP(h.created_at) FROM order_status_history h WHERE h.order_id=o.id AND h.new_status=CASE WHEN o.delivery_method='pickup' THEN 'ready_for_pickup' ELSE 'ready_for_delivery' END ORDER BY h.id DESC LIMIT 1) <= UNIX_TIMESTAMP() - 172800
+      ) AS overdue_bank_orders,
 
       (
         SELECT COUNT(*)

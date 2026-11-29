@@ -1,3 +1,4 @@
+import { clearExpiredInStockHolds } from "./services/in-stock-holds.service.js";
 import express from "express";
 import cors from "cors";
 import indexController from "./controllers/index.controller.js";
@@ -36,6 +37,7 @@ app.get("/api/cron/email-queue-health", requireCronSecret, async (req, res) => {
 
 app.get("/api/cron/retry-order-emails", requireCronSecret, async (req, res) => {
   try {
+    await clearExpiredInStockHolds();
     return res.status(200).json(await processDueEmailJobs());
   } catch (error) {
     console.error("Email retry job failed. Code:", error.code || "UNKNOWN");

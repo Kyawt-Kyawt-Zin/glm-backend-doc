@@ -1,3 +1,4 @@
+import { canSubmitBankTransferProof } from "./bank-payment-policy.js";
 import { randomUUID } from "node:crypto";
 import * as Response from "../config/response.helper.js";
 import { mediaConfig } from "../config/media.config.js";
@@ -48,13 +49,9 @@ export const createCustomerProofUpload = async ({
       return Response.notFound("Deposit payment not found");
     }
 
-    if (
-      payment.payment_type !== "deposit" ||
-      payment.fulfillment_type !== "preorder" ||
-      payment.order_status === "cancelled"
-    ) {
+    if (!canSubmitBankTransferProof(payment)) {
       await connection.rollback();
-      return Response.badRequest("This order cannot receive a deposit proof");
+      return Response.badRequest("This payment cannot receive a receipt yet");
     }
 
     if (payment.payment_record_status !== "pending") {
@@ -209,14 +206,9 @@ export const completeCustomerProofUpload = async ({
       throw new Error("Payment proof upload has an unexpected final key");
     }
 
-    if (
-      payment.payment_type !== "deposit" ||
-      payment.fulfillment_type !== "preorder" ||
-      payment.order_status === "cancelled" ||
-      payment.payment_record_status !== "pending"
-    ) {
+    if (!canSubmitBankTransferProof(payment)) {
       await connection.rollback();
-      return Response.conflict("This payment cannot receive a deposit proof");
+      return Response.conflict("This payment cannot receive a receipt");
     }
 
     const inspected = await inspectStagedUpload({

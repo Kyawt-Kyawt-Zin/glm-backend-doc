@@ -17,6 +17,7 @@ const formatOverviewStats = (stats) => {
     },
     payments: {
       pending_deposits: Number(stats.pending_deposits),
+      overdue_bank_orders: Number(stats.overdue_bank_orders || 0),
       refund_pending_orders: Number(stats.refund_pending_orders),
     },
     feedback: {

@@ -9,6 +9,7 @@ const connection={beginTransaction:async()=>{},commit:async()=>{},rollback:async
  if(sql.includes('RELEASE_LOCK'))return [[{released:1}]];
  if(sql.includes('FROM users'))return [[{id:1}]];
  if(sql.includes('FROM orders'))return [[]];
+ if(sql.includes('FROM in_stock_payment_drafts') && sql.startsWith('SELECT'))return [[]];
  if(sql.includes('FROM preorder_checkout_drafts') && sql.startsWith('SELECT'))return [draftExists?[{id:'draft'}]:[]];
  if(sql.startsWith('DELETE FROM preorder_checkout_drafts'))deletedDrafts=true;
  return [{affectedRows:1}];

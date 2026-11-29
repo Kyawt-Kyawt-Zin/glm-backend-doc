@@ -10,6 +10,8 @@ const { default: app } = await import("../src/app.js");
 
 test("email scheduler and health endpoint require the secret", async () => {
   const originalExecute = pool.execute;
+  const originalGetConnection = pool.getConnection;
+  pool.getConnection = async () => ({beginTransaction: async()=>{}, commit: async()=>{}, rollback: async()=>{}, release:()=>{}, execute:async()=>[[]]});
   pool.execute = async () => [[{ pending: 2, previously_failed: 1, due: 1 }]];
   const server = app.listen(0, "127.0.0.1");
   await new Promise(resolve => server.once("listening", resolve));
@@ -27,6 +29,7 @@ test("email scheduler and health endpoint require the secret", async () => {
     assert.deepEqual(await health.json(), { pending: 2, previously_failed: 1, due: 1 });
   } finally {
     pool.execute = originalExecute;
+    pool.getConnection = originalGetConnection;
     await new Promise(resolve => server.close(resolve));
   }
 });

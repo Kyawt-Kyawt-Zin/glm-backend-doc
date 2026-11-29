@@ -1,3 +1,4 @@
+import * as inStockPayment from "../services/in-stock-checkout.service.js";
 import { Router } from "express";
 import * as orderService from "../services/order.service.js";
 import { authenticate } from "../middlewares/auth.middleware.js";
@@ -34,6 +35,31 @@ router.post("/checkout/preorder/:draftId/upload", async (req, res) => {
 
 router.post("/checkout/preorder/:draftId/complete", async (req, res) => {
   const response = await orderService.completePreorderCheckout(req.user.userId, req.params.draftId, req.body?.transactionReference);
+  return res.set("Cache-Control", "private, no-store").status(response.code).json(response);
+});
+
+router.get("/checkout/in-stock/draft", async (req, res) => {
+  const response = await inStockPayment.getPendingInStockPaymentDraft(req.user.userId);
+  return res.set("Cache-Control", "private, no-store").status(response.code).json(response);
+});
+router.post("/checkout/in-stock/draft", async (req, res) => {
+  const response = await inStockPayment.prepareInStockPaymentDraft(req.user.userId, req.body);
+  return res.set("Cache-Control", "private, no-store").status(response.code).json(response);
+});
+router.get("/checkout/in-stock/:draftId", async (req, res) => {
+  const response = await inStockPayment.getInStockPaymentDraftStatus(req.user.userId, req.params.draftId);
+  return res.set("Cache-Control", "private, no-store").status(response.code).json(response);
+});
+router.post("/checkout/in-stock/:draftId/cancel", async (req, res) => {
+  const response = await inStockPayment.cancelInStockPaymentDraft(req.user.userId, req.params.draftId, req.body?.acknowledgedNoTransfer);
+  return res.set("Cache-Control", "private, no-store").status(response.code).json(response);
+});
+router.post("/checkout/in-stock/:draftId/upload", async (req, res) => {
+  const response = await inStockPayment.prepareInStockProofUpload(req.user.userId, req.params.draftId, req.body?.contentType);
+  return res.set("Cache-Control", "private, no-store").status(response.code).json(response);
+});
+router.post("/checkout/in-stock/:draftId/complete", async (req, res) => {
+  const response = await inStockPayment.completeInStockPaymentDraft(req.user.userId, req.params.draftId, req.body?.transactionReference);
   return res.set("Cache-Control", "private, no-store").status(response.code).json(response);
 });
 

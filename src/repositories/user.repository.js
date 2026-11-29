@@ -56,6 +56,9 @@ export const deleteCustomerProfile = async (userId, email, marker, passwordHash)
       if (active.length) { await connection.rollback(); return "active_order"; }
       const [drafts] = await connection.execute("SELECT id FROM preorder_checkout_drafts WHERE user_id = ? AND status = 'pending' LIMIT 1 FOR UPDATE", [userId]);
       if (drafts.length) { await connection.rollback(); return "pending_checkout"; }
+      const [stockDrafts] = await connection.execute("SELECT id FROM in_stock_payment_drafts WHERE user_id = ? AND status IN ('pending', 'expired') LIMIT 1 FOR UPDATE", [userId]);
+      if (stockDrafts.length) { await connection.rollback(); return "pending_checkout"; }
+      await connection.execute("DELETE FROM in_stock_payment_drafts WHERE user_id = ?", [userId]);
       await connection.execute("DELETE FROM preorder_checkout_drafts WHERE user_id = ?", [userId]);
       await connection.execute("DELETE ci FROM cart_items ci INNER JOIN carts c ON c.id = ci.cart_id WHERE c.user_id = ?", [userId]);
       await connection.execute("UPDATE users SET full_name = 'Deleted customer', email = ?, phone = NULL, password_hash = ?, is_active = 0 WHERE id = ?", [marker, randomBytes(48).toString("hex"), userId]);

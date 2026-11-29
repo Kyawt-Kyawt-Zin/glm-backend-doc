@@ -18,6 +18,7 @@ const item = { cart_item_id: 1, product_variant_id: 2, product_id: 3, quantity: 
 const connection = {
   beginTransaction: async () => {}, commit: async () => { commits++; }, rollback: async () => {}, release: () => {},
   execute: async (sql, args) => {
+    if (sql.includes("FROM in_stock_payment_drafts")) return [[]];
     if (sql.includes("SELECT is_active FROM users")) return [[{ is_active: 1 }]];
     if (sql.includes("FROM carts") && sql.includes("FOR UPDATE")) return [[{ id: 7, user_id: 5, status: "active" }]];
     if (sql.includes("FROM cart_items") && sql.includes("FOR UPDATE")) return [[item]];
@@ -29,6 +30,7 @@ const connection = {
     if (sql.includes("INSERT INTO order_items")) return [{ insertId: 43 }];
     if (sql.includes("INSERT INTO payments")) return [{ insertId: 44 }];
     if (sql.includes("UPDATE payments") && sql.includes("transaction_reference")) { paymentSubmitted = true; assert.equal(args[0], "BANK-123"); assert.equal(args[2], "s3"); return [{ affectedRows: 1 }]; }
+    if (sql.includes("UPDATE orders AS o") && sql.includes("payment_submitted")) return [{ affectedRows: 0 }];
     if (sql.includes("UPDATE orders AS o") && sql.includes("deposit_submitted")) return [{ affectedRows: 1 }];
     if (sql.startsWith("DELETE FROM cart_items")) { deleted.push(args); if (currentQuantity <= args[2]) currentQuantity = 0; return [{ affectedRows: 1 }]; }
     if (sql.startsWith("UPDATE cart_items SET quantity")) { if (currentQuantity > args[3]) currentQuantity -= args[0]; return [{ affectedRows: 1 }]; }

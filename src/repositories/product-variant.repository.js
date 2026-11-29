@@ -5,6 +5,8 @@ export const findAll = async ({
   offset,
   fulfillmentType = null,
   lowStock = false,
+  outOfStock = false,
+  availableStock = false,
   search = "",
 }) => {
   let connection;
@@ -24,11 +26,18 @@ export const findAll = async ({
       conditions.push(`
         (
           product_variants.fulfillment_type = 'in_stock'
-          AND product_variants.stock_quantity <= 3
+          AND product_variants.stock_quantity BETWEEN 1 AND 3
         )
       `);
     }
 
+    if (outOfStock) {
+      conditions.push("product_variants.fulfillment_type = 'in_stock' AND product_variants.stock_quantity = 0");
+    }
+
+    if (availableStock) {
+      conditions.push("product_variants.fulfillment_type = 'in_stock' AND product_variants.stock_quantity > 0");
+    }
     if (search) {
       const searchValue = `%${search}%`;
 

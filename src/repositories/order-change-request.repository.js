@@ -19,6 +19,27 @@ export const findOrderByIdAndUserId = async (orderId, userId) => {
   return rows[0] || null;
 };
 
+// Serialize request creation with staff status updates on the same order row.
+export const createCancellationWhileEligible = async (orderId, userId, customerNote, acceptDepositForfeit) => {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [orders] = await connection.execute("SELECT id, status, fulfillment_type, cancellation_deadline FROM orders WHERE id = ? AND user_id = ? FOR UPDATE", [orderId, userId]);
+    const order = orders[0];
+    if (!order) { await connection.rollback(); return { error: "not_found" }; }
+    if (!["pending", "confirmed"].includes(order.status)) { await connection.rollback(); return { error: "ineligible" }; }
+    const late = order.fulfillment_type === "preorder" && order.cancellation_deadline && new Date() > new Date(order.cancellation_deadline);
+    if (late && acceptDepositForfeit !== true) { await connection.rollback(); return { error: "forfeit" }; }
+    const [existing] = await connection.execute("SELECT id FROM order_change_requests WHERE order_id = ? AND request_type = 'cancel_order' AND status = 'pending' LIMIT 1", [orderId]);
+    if (existing.length) { await connection.rollback(); return { error: "duplicate" }; }
+    const [result] = await connection.execute("INSERT INTO order_change_requests (order_id, user_id, order_item_id, request_type, requested_variant_id, customer_note, deposit_forfeit_acknowledged, deposit_forfeit_acknowledged_at) VALUES (?, ?, NULL, 'cancel_order', NULL, ?, ?, ?)", [orderId, userId, customerNote, Boolean(late), late ? new Date() : null]);
+    await connection.commit();
+    return { id: result.insertId };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+};
 export const findOrderItemByIdAndOrderId = async (orderItemId, orderId) => {
   const [rows] = await pool.execute(
     `

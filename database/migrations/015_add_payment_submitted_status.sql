@@ -1,0 +1,1 @@
+ALTER TABLE orders MODIFY payment_status ENUM('unpaid','deposit_pending','deposit_submitted','deposit_confirmed','deposit_forfeited','payment_submitted','paid','refund_pending','refunded') NOT NULL DEFAULT 'unpaid';

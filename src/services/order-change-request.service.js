@@ -68,49 +68,13 @@ export const createMyOrderChangeRequest = async (userId, body) => {
     }
 
     if (requestType === "cancel_order") {
-      const cancellationDeadline = order.cancellation_deadline
-        ? new Date(order.cancellation_deadline)
-        : null;
-
-      const isLatePreorderCancellation =
-        order.fulfillment_type === "preorder" &&
-        cancellationDeadline &&
-        new Date() > cancellationDeadline;
-
-      if (isLatePreorderCancellation && acceptDepositForfeit !== true) {
-        return Response.badRequest(
-          "The seven-day cancellation period has ended. You must accept that the deposit is non-refundable.",
-        );
-      }
-      const existingRequest = await changeRequestRepository.findPendingRequest(
-        orderId,
-        userId,
-        requestType,
-        null,
-      );
-
-      if (existingRequest) {
-        return Response.conflict(
-          "A pending cancellation request already exists for this order",
-        );
-      }
-
-      const requestId = await changeRequestRepository.create({
-        orderId,
-        userId,
-        orderItemId: null,
-        requestType,
-        requestedVariantId: null,
-        customerNote: customerNote?.trim() || null,
-        depositForfeitAcknowledged: Boolean(isLatePreorderCancellation),
-      });
-
-      return Response.created(
-        { id: requestId },
-        "Order cancellation request submitted successfully",
-      );
+      const result = await changeRequestRepository.createCancellationWhileEligible(orderId, userId, customerNote?.trim() || null, acceptDepositForfeit);
+      if (result.error === "not_found") return Response.notFound("Order not found");
+      if (result.error === "ineligible") return Response.badRequest("Changes or cancellations can only be requested while the order is pending or confirmed");
+      if (result.error === "forfeit") return Response.badRequest("The seven-day cancellation period has ended. You must accept that the deposit is non-refundable.");
+      if (result.error === "duplicate") return Response.conflict("A pending cancellation request already exists for this order");
+      return Response.created({ id: result.id }, "Order cancellation request submitted successfully");
     }
-
     if (!Number.isInteger(orderItemId) || orderItemId <= 0) {
       return Response.badRequest(
         "A valid order item ID is required for a variant change request",
@@ -321,6 +285,15 @@ export const reviewOrderChangeRequest = async (
         await connection.rollback();
         return Response.badRequest("This preorder has received items reserved for it. Adjust their received quantities before approving this request.");
       }
+    }
+
+    if (status === "approved" && request.request_type === "cancel_order" && ["deposit_submitted", "payment_submitted"].includes(request.payment_status)) {
+      await connection.rollback();
+      return Response.badRequest("Review the submitted payment before approving cancellation.");
+    }
+    if (status === "approved" && request.request_type === "cancel_order" && request.fulfillment_type === "preorder" && request.payment_status === "paid" && request.deposit_forfeit_acknowledged) {
+      await connection.rollback();
+      return Response.badRequest("A fully paid preorder needs manual refund review before cancellation.");
     }
 
     if (status === "approved" && request.request_type === "cancel_order") {

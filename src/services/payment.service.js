@@ -1,3 +1,4 @@
+import { canSubmitBankTransferProof } from "./bank-payment-policy.js";
 import * as Response from "../config/response.helper.js";
 import * as paymentRepository from "../repositories/payment.repository.js";
 
@@ -42,14 +43,9 @@ export const submitCustomerPreorderDepositProof = async (
       return Response.notFound("Deposit payment not found");
     }
 
-    if (
-      payment.payment_type !== "deposit" ||
-      payment.fulfillment_type !== "preorder"
-    ) {
+    if (!canSubmitBankTransferProof(payment)) {
       await connection.rollback();
-      return Response.badRequest(
-        "Only preorder deposit payments can receive a payment proof",
-      );
+      return Response.badRequest("This payment cannot receive a receipt yet");
     }
 
     if (payment.order_status === "cancelled") {
@@ -236,14 +232,21 @@ export const confirmPreorderDeposit = async (staffUserId, paymentId, body) => {
       return Response.notFound("Deposit payment not found");
     }
 
-    if (payment.payment_type !== "deposit") {
+    if (payment.payment_method !== "bank_transfer" || !["deposit", "remaining_balance", "full_payment"].includes(payment.payment_type)) {
       await connection.rollback();
-      return Response.badRequest("This payment is not a preorder deposit");
+      return Response.badRequest("This payment is not a bank transfer");
     }
-
-    if (payment.fulfillment_type !== "preorder") {
+    if (payment.payment_type === "deposit" && payment.fulfillment_type !== "preorder") {
       await connection.rollback();
-      return Response.badRequest("Only preorder deposits can be confirmed");
+      return Response.badRequest("Only preorder orders can have a deposit");
+    }
+    if (payment.payment_type === "remaining_balance" && (payment.fulfillment_type !== "preorder" || payment.payment_status !== "deposit_confirmed")) {
+      await connection.rollback();
+      return Response.badRequest("The preorder deposit must be confirmed first");
+    }
+    if (payment.payment_type === "full_payment" && payment.fulfillment_type !== "in_stock") {
+      await connection.rollback();
+      return Response.badRequest("This payment does not match the order");
     }
 
     if (payment.order_status === "cancelled") {
@@ -273,10 +276,8 @@ export const confirmPreorderDeposit = async (staffUserId, paymentId, body) => {
       confirmedBy: staffUserId,
     });
 
-    await paymentRepository.setOrderDepositConfirmed(
-      connection,
-      payment.order_id,
-    );
+    if (payment.payment_type === "deposit") await paymentRepository.setOrderDepositConfirmed(connection, payment.order_id);
+    else await paymentRepository.setOrderPaid(connection, payment.order_id);
 
     await connection.commit();
 
@@ -285,9 +286,9 @@ export const confirmPreorderDeposit = async (staffUserId, paymentId, body) => {
         payment_id: Number(paymentId),
         order_id: payment.order_id,
         amount: Number(payment.amount),
-        payment_status: "deposit_confirmed",
+        payment_status: payment.payment_type === "deposit" ? "deposit_confirmed" : "paid",
       },
-      "Preorder deposit confirmed successfully",
+      "Bank transfer confirmed successfully",
     );
   } catch (error) {
     if (connection) {
@@ -358,15 +359,15 @@ export const completePreorderDepositRefund = async (
       return Response.notFound("Refundable deposit payment not found");
     }
 
-    if (payment.payment_type !== "deposit") {
+    if (payment.payment_method !== "bank_transfer" || !["deposit", "remaining_balance", "full_payment"].includes(payment.payment_type)) {
       await connection.rollback();
-      return Response.badRequest("This payment is not a preorder deposit");
+      return Response.badRequest("This payment is not a refundable bank transfer");
     }
 
     if (payment.order_status !== "cancelled") {
       await connection.rollback();
       return Response.badRequest(
-        "Only cancelled orders can receive a deposit refund",
+        "Only cancelled orders can receive a refund",
       );
     }
 
@@ -378,7 +379,7 @@ export const completePreorderDepositRefund = async (
     if (payment.payment_record_status !== "confirmed") {
       await connection.rollback();
       return Response.conflict(
-        "This deposit payment is not available for refund",
+        "This payment is not available for refund",
       );
     }
 
@@ -391,7 +392,7 @@ export const completePreorderDepositRefund = async (
       refundedBy: staffUserId,
     });
 
-    await paymentRepository.setOrderRefunded(connection, payment.order_id);
+    const orderRefunded = await paymentRepository.setOrderRefunded(connection, payment.order_id);
 
     await connection.commit();
 
@@ -400,9 +401,9 @@ export const completePreorderDepositRefund = async (
         payment_id: Number(paymentId),
         order_id: payment.order_id,
         refund_amount: Number(payment.amount),
-        payment_status: "refunded",
+        payment_status: orderRefunded ? "refunded" : "refund_pending",
       },
-      "Preorder deposit refund recorded successfully",
+      "Payment refund recorded successfully",
     );
   } catch (error) {
     if (connection) {

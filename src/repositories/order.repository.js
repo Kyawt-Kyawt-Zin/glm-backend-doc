@@ -316,6 +316,7 @@ export const findByIdAndUserId = async (orderId, userId) => {
       delivery_address,
       pickup_time_slot,
       UNIX_TIMESTAMP(confirmed_at) * 1000 AS pickup_confirmed_ms,
+      (SELECT UNIX_TIMESTAMP(h.created_at) * 1000 FROM order_status_history h WHERE h.order_id = orders.id AND h.new_status = CASE WHEN orders.delivery_method = 'pickup' THEN 'ready_for_pickup' ELSE 'ready_for_delivery' END ORDER BY h.id DESC LIMIT 1) AS bank_payment_ready_ms,
       (SELECT UNIX_TIMESTAMP(h.created_at) * 1000 FROM order_status_history h
        WHERE h.order_id = orders.id AND h.new_status = 'ready_for_pickup'
        ORDER BY h.id DESC LIMIT 1) AS pickup_ready_ms,
@@ -436,13 +437,17 @@ export const findAllForManagement = async () => {
       orders.deposit_amount,
       orders.estimated_ready_date,
       orders.created_at,
+      (SELECT UNIX_TIMESTAMP(h.created_at) * 1000 FROM order_status_history h WHERE h.order_id = orders.id AND h.new_status = CASE WHEN orders.delivery_method = 'pickup' THEN 'ready_for_pickup' ELSE 'ready_for_delivery' END ORDER BY h.id DESC LIMIT 1) AS bank_payment_ready_ms,
+      EXISTS (SELECT 1 FROM payments p WHERE p.order_id = orders.id AND p.payment_method = 'bank_transfer' AND p.payment_type IN ('full_payment', 'remaining_balance') AND p.status = 'pending') AS pending_bank_payment,
 
+      EXISTS (SELECT 1 FROM order_change_requests cr WHERE cr.order_id = orders.id AND cr.request_type = 'cancel_order' AND cr.status = 'pending') AS cancellation_pending,
       users.full_name AS customer_name,
       users.email AS customer_email,
       users.phone AS customer_phone
     FROM orders
     INNER JOIN users
       ON users.id = orders.user_id
+    WHERE NOT EXISTS (SELECT 1 FROM order_change_requests cr WHERE cr.order_id = orders.id AND cr.request_type = 'cancel_order' AND cr.status = 'pending')
     ORDER BY orders.created_at DESC`,
   );
 
@@ -474,6 +479,7 @@ export const findByIdForManagement = async (orderId, executor = pool, { forUpdat
       orders.created_at,
       orders.updated_at,
 
+      EXISTS (SELECT 1 FROM order_change_requests cr WHERE cr.order_id = orders.id AND cr.request_type = 'cancel_order' AND cr.status = 'pending') AS cancellation_pending,
       users.full_name AS customer_name,
       users.email AS customer_email,
       users.phone AS customer_phone
@@ -492,6 +498,8 @@ export const findOrderNotificationContext = async (orderId) => {
   const [rows] = await pool.execute(
     `SELECT orders.id, orders.order_number, orders.status, orders.fulfillment_type,
             orders.delivery_method, orders.pickup_time_slot,
+            (SELECT p.amount FROM payments p WHERE p.order_id = orders.id AND p.payment_method = 'bank_transfer' AND p.payment_type IN ('full_payment', 'remaining_balance') AND p.status = 'pending' LIMIT 1) AS pending_bank_amount,
+            (SELECT UNIX_TIMESTAMP(h.created_at) * 1000 FROM order_status_history h WHERE h.order_id = orders.id AND h.new_status = CASE WHEN orders.delivery_method = 'pickup' THEN 'ready_for_pickup' ELSE 'ready_for_delivery' END ORDER BY h.id DESC LIMIT 1) AS bank_payment_ready_ms,
             users.full_name AS customer_name, users.email AS customer_email
      FROM orders
      INNER JOIN users ON users.id = orders.user_id

@@ -18,9 +18,12 @@ let cartItems = [];
 let deleted = [];
 let cartClosed = false;
 let created = 0;
+let hasActiveHold = false;
 const connection = {
   beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {},
   execute: async (sql, args) => {
+    if (sql.startsWith("SELECT id, items_snapshot FROM in_stock_payment_drafts")) return [[]];
+    if (sql.includes("FROM in_stock_payment_drafts")) return [hasActiveHold ? [{ id: "held" }] : []];
     if (sql.includes("SELECT is_active FROM users")) return [[{ is_active: 1 }]];
     if (sql.includes("FROM carts") && sql.includes("FOR UPDATE")) return [[{ id: 7, user_id: 1, status: "active" }]];
     if (sql.includes("FROM cart_items") && sql.includes("FOR UPDATE")) return [cartItems];
@@ -71,4 +74,14 @@ test("legacy checkout cannot create a preorder without a receipt", async () => {
   assert.deepEqual(deleted, []);
 });
 
+test("active holds prevent duplicate checkout", async () => {
+  cartItems = [item(1, "in_stock")]; hasActiveHold = true;
+  try { assert.equal((await checkoutMyCart(1, data)).code, 409); } finally { hasActiveHold = false; }
+});
+test("bank transfer must choose pay when ready for immediate order creation", async () => {
+  cartItems = [item(1, "in_stock")];
+  const bank = { ...data, inStockDelivery: { ...data.inStockDelivery, paymentMethod: "bank_transfer" } };
+  assert.equal((await checkoutMyCart(1, bank)).code, 400);
+  assert.equal((await checkoutMyCart(1, { ...bank, inStockDelivery: { ...bank.inStockDelivery, bankTransferTiming: "when_ready" } })).code, 201);
+});
 test.after(async () => pool.end());

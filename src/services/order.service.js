@@ -1,3 +1,4 @@
+import { clearExpiredInStockHolds } from "./in-stock-holds.service.js";
 import { randomUUID } from "node:crypto";
 import * as Response from "../config/response.helper.js";
 import * as orderRepository from "../repositories/order.repository.js";
@@ -38,7 +39,7 @@ const getEstimatedReadyDate = (items) => {
   return estimatedDate.toISOString().slice(0, 10);
 };
 
-const resolveDeliveryDetails = async (delivery, fulfillmentType) => {
+export const resolveDeliveryDetails = async (delivery, fulfillmentType) => {
   const deliveryMethod = delivery?.deliveryMethod;
 
   if (!["standard", "quick", "pickup"].includes(deliveryMethod)) {
@@ -119,7 +120,7 @@ const resolveDeliveryDetails = async (delivery, fulfillmentType) => {
   };
 };
 
-const createOrderWithItems = async ({
+export const createOrderWithItems = async ({
   connection,
   userId,
   recipientName,
@@ -127,6 +128,7 @@ const createOrderWithItems = async ({
   fulfillmentType,
   items,
   delivery,
+  stockAlreadyReserved = false,
 }) => {
   const subtotal = roundMoney(
     items.reduce((total, item) => {
@@ -193,7 +195,7 @@ const createOrderWithItems = async ({
       depositPercentage,
     });
 
-    if (fulfillmentType === "in_stock") {
+    if (fulfillmentType === "in_stock" && !stockAlreadyReserved) {
       const stockWasReduced = await orderRepository.decreaseVariantStock(
         connection,
         item.product_variant_id,
@@ -207,6 +209,7 @@ const createOrderWithItems = async ({
   }
 
   let depositPaymentId = null;
+  let fullPaymentId = null;
   if (isPreorder) {
     depositPaymentId = await orderRepository.createPayment(connection, {
       orderId,
@@ -224,7 +227,7 @@ const createOrderWithItems = async ({
       status: "pending",
     });
   } else {
-    await orderRepository.createPayment(connection, {
+    fullPaymentId = await orderRepository.createPayment(connection, {
       orderId,
       paymentType: "full_payment",
       paymentMethod: delivery.paymentMethod,
@@ -240,6 +243,7 @@ const createOrderWithItems = async ({
     total_amount: totalAmount,
     deposit_amount: depositAmount,
     deposit_payment_id: depositPaymentId,
+    full_payment_id: fullPaymentId,
     estimated_ready_date: estimatedReadyDate,
   };
 };
@@ -324,6 +328,8 @@ export const preparePreorderCheckout = async (userId, data) => {
     if (!cart) { await connection.rollback(); return Response.badRequest("Your cart is empty"); }
     const [existing] = await connection.execute("SELECT * FROM preorder_checkout_drafts WHERE active_user_id = ? AND user_id = ? FOR UPDATE", [userId, userId]);
     if (existing.length) { await connection.rollback(); return Response.success(draftSummary(existing[0]), "Existing preorder checkout"); }
+    const [stockDrafts] = await connection.execute("SELECT id FROM in_stock_payment_drafts WHERE active_user_id = ? AND status = 'pending' AND expires_at > UTC_TIMESTAMP() FOR UPDATE", [userId]);
+    if (stockDrafts.length) { await connection.rollback(); return Response.conflict("Complete or cancel your in-stock payment checkout first."); }
     const items = (await orderRepository.getCartItemsForCheckout(connection, cart.id)).filter((item) => item.fulfillment_type === "preorder");
     if (!items.length || items.some((item) => !Number(item.variant_is_active) || !Number(item.product_is_active) || !Number(item.category_is_active))) { await connection.rollback(); return Response.badRequest("Preorder items are missing or no longer available"); }
     const delivery = await resolveDeliveryDetails(data.preorderDelivery, "preorder");
@@ -404,6 +410,7 @@ export const checkoutMyCart = async (userId, checkoutData) => {
   let connection;
 
   try {
+    await clearExpiredInStockHolds();
     connection = await orderRepository.getCheckoutConnection();
     await connection.beginTransaction();
 
@@ -412,6 +419,9 @@ export const checkoutMyCart = async (userId, checkoutData) => {
       await connection.rollback();
       return Response.unauthorized("Account is inactive or unavailable");
     }
+
+    const [activeStockDrafts] = await connection.execute("SELECT id FROM in_stock_payment_drafts WHERE active_user_id = ? AND status = 'pending' AND expires_at > UTC_TIMESTAMP() FOR UPDATE", [userId]);
+    if (activeStockDrafts.length) { await connection.rollback(); return Response.conflict("Complete or cancel your in-stock payment checkout first."); }
 
     const cart = await orderRepository.findActiveCartForCheckout(
       connection,
@@ -509,6 +519,10 @@ export const checkoutMyCart = async (userId, checkoutData) => {
       }
 
       inStockDelivery = deliveryResult.data;
+      if (inStockDelivery.paymentMethod === "bank_transfer" && checkoutData?.inStockDelivery?.bankTransferTiming !== "when_ready") {
+        await connection.rollback();
+        return Response.badRequest("Choose pay when ready or complete the receipt-first checkout.");
+      }
     }
 
     if (preorderItems.length > 0) {
@@ -650,6 +664,7 @@ export const getMyOrderById = async (userId, orderId) => {
       {
         order: {
           ...formatOrderAmounts(order),
+          bank_payment_due_at: Number(order.bank_payment_ready_ms) > 0 ? new Date(Number(order.bank_payment_ready_ms) + 48 * 60 * 60 * 1000).toISOString() : null,
           pickup_window: order.delivery_method === "pickup"
             ? pickupWindow(order.fulfillment_type === "preorder" ? order.pickup_ready_ms : order.pickup_confirmed_ms)
             : null,
@@ -729,6 +744,7 @@ export const getOrdersForManagement = async () => {
       orders.map((order) => {
         return {
           ...order,
+          bank_payment_overdue: ["ready_for_delivery", "ready_for_pickup"].includes(order.status) && Number(order.pending_bank_payment) === 1 && Number(order.bank_payment_ready_ms) > 0 && Date.now() > Number(order.bank_payment_ready_ms) + 48 * 60 * 60 * 1000,
           total_amount: Number(order.total_amount),
           deposit_amount: Number(order.deposit_amount),
         };
@@ -893,6 +909,11 @@ export const updateOrderStatusForManagement = async (
     if (!order) {
       return cancelTransaction(Response.notFound("Order not found"));
     }
+    const [pendingCancellations] = await connection.execute(
+      "SELECT id FROM order_change_requests WHERE order_id = ? AND request_type = 'cancel_order' AND status = 'pending' LIMIT 1",
+      [numericOrderId],
+    );
+    if (pendingCancellations.length) return cancelTransaction(Response.conflict("Resolve the pending cancellation request before changing this order's status."));
 
     const allowedNextStatuses = allowedStatusTransitions[order.status] || [];
 
@@ -916,7 +937,7 @@ export const updateOrderStatusForManagement = async (
 
     if (
       order.fulfillment_type === "preorder" &&
-      order.payment_status !== "deposit_confirmed" &&
+      !["deposit_confirmed", "payment_submitted", "paid"].includes(order.payment_status) &&
       nextStatus !== "cancelled"
     ) {
       return cancelTransaction(
@@ -924,6 +945,24 @@ export const updateOrderStatusForManagement = async (
           "Preorder deposit must be confirmed before processing the order",
         ),
       );
+    }
+
+    if (nextStatus === "cancelled") {
+      if (["deposit_submitted", "deposit_confirmed", "payment_submitted", "paid", "refund_pending"].includes(order.payment_status)) {
+        return cancelTransaction(Response.badRequest("Use the cancellation request workflow to review this payment and any refund."));
+      }
+      if (order.fulfillment_type === "in_stock") {
+        const [items] = await connection.execute("SELECT product_variant_id, quantity FROM order_items WHERE order_id = ? FOR UPDATE", [numericOrderId]);
+        for (const item of items) await connection.execute("UPDATE product_variants SET stock_quantity = stock_quantity + ? WHERE id = ?", [item.quantity, item.product_variant_id]);
+      }
+    }
+
+    if (["out_for_delivery", "picked_up"].includes(nextStatus)) {
+      const [unpaidBankTransfers] = await connection.execute(
+        "SELECT id FROM payments WHERE order_id = ? AND payment_method = 'bank_transfer' AND payment_type IN ('full_payment', 'remaining_balance') AND status <> 'confirmed' LIMIT 1 FOR UPDATE",
+        [numericOrderId],
+      );
+      if (unpaidBankTransfers.length) return cancelTransaction(Response.badRequest("Confirm the bank transfer before delivery or pickup."));
     }
 
     const isPickupOrder = order.delivery_method === "pickup";
@@ -1054,6 +1093,11 @@ export const correctOrderStatusForManagement = async (
     if (!order) {
       return cancelTransaction(Response.notFound("Order not found"));
     }
+    const [pendingCancellations] = await connection.execute(
+      "SELECT id FROM order_change_requests WHERE order_id = ? AND request_type = 'cancel_order' AND status = 'pending' LIMIT 1",
+      [numericOrderId],
+    );
+    if (pendingCancellations.length) return cancelTransaction(Response.conflict("Resolve the pending cancellation request before changing this order's status."));
 
     if (["delivered", "picked_up", "cancelled"].includes(order.status)) {
       return cancelTransaction(
