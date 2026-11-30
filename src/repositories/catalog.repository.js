@@ -84,6 +84,12 @@ export const findAllForCatalog = async ({
         products.slug,
         products.description,
         products.target_gender,
+        (
+          SELECT MIN(product_images.created_at) > CURRENT_TIMESTAMP - INTERVAL 3 DAY
+            AND MIN(product_images.created_at) <= CURRENT_TIMESTAMP
+          FROM product_images
+          WHERE product_images.product_id = products.id
+        ) AS is_new,
         categories.name AS category_name,
         categories.slug AS category_slug,
 

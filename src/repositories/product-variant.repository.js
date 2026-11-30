@@ -26,7 +26,7 @@ export const findAll = async ({
       conditions.push(`
         (
           product_variants.fulfillment_type = 'in_stock'
-          AND product_variants.stock_quantity BETWEEN 1 AND 3
+          AND product_variants.stock_quantity BETWEEN 1 AND 2
         )
       `);
     }

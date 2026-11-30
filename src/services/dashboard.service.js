@@ -168,7 +168,7 @@ export const getReceivedPreorderItems = async () => {
 };
 
 export const getLowStockVariants = async (threshold) => {
-  const normalizedThreshold = threshold === undefined ? 3 : Number(threshold);
+  const normalizedThreshold = threshold === undefined ? 2 : Number(threshold);
 
   if (
     !Number.isInteger(normalizedThreshold) ||

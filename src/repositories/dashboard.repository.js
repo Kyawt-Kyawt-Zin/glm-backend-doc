@@ -50,10 +50,12 @@ export const getOverviewStats = async () => {
         FROM product_variants
         INNER JOIN products
           ON products.id = product_variants.product_id
+        INNER JOIN categories ON categories.id = products.category_id
         WHERE product_variants.fulfillment_type = 'in_stock'
+          AND categories.is_active = 1
           AND product_variants.is_active = 1
           AND products.is_active = 1
-          AND product_variants.stock_quantity <= 3
+          AND product_variants.stock_quantity BETWEEN 1 AND 2
       ) AS low_stock_variants,
 
       (
@@ -169,6 +171,7 @@ export const getLowStockVariants = async (threshold) => {
       AND product_variants.is_active = 1
       AND products.is_active = 1
       AND categories.is_active = 1
+      AND product_variants.stock_quantity > 0
       AND product_variants.stock_quantity <= ?
     ORDER BY
       product_variants.stock_quantity ASC,
