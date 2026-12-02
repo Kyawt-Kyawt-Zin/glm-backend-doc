@@ -1,3 +1,4 @@
+import { createWelcomeEmail } from "../src/services/welcome-email.template.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import nodemailer from "nodemailer";
@@ -45,6 +46,9 @@ pool.execute = async (sql, values) => {
   return [[{ ...order }]];
 };
 
+test("welcome email links to the customer shop", () => {
+  assert.match(createWelcomeEmail("Aye").text, /https:\/\/golden-loom-myanmar\.vercel\.app\/shop/);
+});
 test("order links use the correct order and reject unsafe destinations", () => {
   assert.equal(
     createCustomerOrderLink(42),

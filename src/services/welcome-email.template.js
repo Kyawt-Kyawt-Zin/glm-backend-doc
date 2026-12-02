@@ -1,3 +1,5 @@
+import { createCustomerShopLink } from "./customer-links.js";
+
 export const createWelcomeEmail = (fullName) => {
   const name = typeof fullName === "string" ? fullName.trim() : "";
 
@@ -10,6 +12,8 @@ export const createWelcomeEmail = (fullName) => {
 Thank you for creating an account with Golden Loom Myanmar.
 
 You can now browse our sweater collection and follow your orders from your account.
+
+Visit our shop: ${createCustomerShopLink()}
 
 We’re happy to have you here!
 
