@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS customer_password_resets (
+  user_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+  token_hash BINARY(32) NOT NULL UNIQUE,
+  expires_at DATETIME NOT NULL,
+  requested_at DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

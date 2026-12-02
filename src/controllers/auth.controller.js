@@ -1,3 +1,4 @@
+import * as passwordReset from "../services/password-reset.service.js";
 import * as customerRefreshService from "../services/customer-refresh-session.service.js";
 import {
   clearCustomerRefreshCookie,
@@ -47,6 +48,14 @@ const sendCustomerAuthResponse = async (req, res, response) => {
   }
 };
 
+router.post("/forgot-password", async (req, res) => {
+  const response = await passwordReset.requestPasswordReset(req.body?.email);
+  return res.status(response.code).json(response);
+});
+router.post("/reset-password", async (req, res) => {
+  const response = await passwordReset.completePasswordReset(req.body?.token, req.body?.password);
+  return res.status(response.code).json(response);
+});
 router.post("/register", async (req, res) => {
   const response = await authService.registerCustomer(req.body);
 

@@ -361,7 +361,7 @@ export const preparePreorderReceiptUpload = async (userId, draftId, contentType)
 
 export const completePreorderCheckout = async (userId, draftId, transactionReference) => {
   const reference = typeof transactionReference === "string" ? transactionReference.trim() : "";
-  if (!isDraftId(draftId) || !reference || reference.length > 100) return Response.badRequest("A valid checkout and transaction reference are required");
+  if (!isDraftId(draftId) || reference.length > 100) return Response.badRequest("A valid checkout is required");
   let connection;
   try {
     connection = await orderRepository.getCheckoutConnection();
@@ -384,7 +384,7 @@ export const completePreorderCheckout = async (userId, draftId, transactionRefer
     const items = draftJson(draft.items_snapshot);
     const order = await createOrderWithItems({ connection, userId, recipientName: details.recipientName, recipientPhone: details.recipientPhone, fulfillmentType: "preorder", items, delivery: details.delivery });
     if (roundMoney(order.deposit_amount) !== roundMoney(draft.deposit_amount)) throw new Error("Draft deposit amount mismatch");
-    await paymentRepository.submitDepositProof({ connection, paymentId: order.deposit_payment_id, transactionReference: reference, paymentProofPath: null, paymentProofDriver: "s3", paymentProofStorageKey: finalKey });
+    await paymentRepository.submitDepositProof({ connection, paymentId: order.deposit_payment_id, transactionReference: reference || null, paymentProofPath: null, paymentProofDriver: "s3", paymentProofStorageKey: finalKey });
     for (const item of items) {
       // Remove only purchased units if the quantity changed in another tab.
       await connection.execute("DELETE FROM cart_items WHERE cart_id = ? AND id = ? AND quantity <= ?", [details.cartId, item.cart_item_id, item.quantity]);

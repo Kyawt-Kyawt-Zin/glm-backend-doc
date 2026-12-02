@@ -18,9 +18,7 @@ export const submitCustomerPreorderDepositProof = async (
     return Response.badRequest("A valid payment ID is required");
   }
 
-  if (!cleanTransactionReference) {
-    return Response.badRequest("Transaction reference is required");
-  }
+
 
   if (!paymentProofPath) {
     return Response.badRequest("A payment proof image is required");
@@ -65,7 +63,7 @@ export const submitCustomerPreorderDepositProof = async (
     await paymentRepository.submitDepositProof({
       connection,
       paymentId: numericPaymentId,
-      transactionReference: cleanTransactionReference,
+      transactionReference: cleanTransactionReference || null,
       paymentProofPath,
     });
 

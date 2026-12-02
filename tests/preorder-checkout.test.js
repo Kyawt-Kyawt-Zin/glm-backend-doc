@@ -29,7 +29,7 @@ const connection = {
     if (sql.includes("INSERT INTO orders")) { orderCount++; return [{ insertId: 42 }]; }
     if (sql.includes("INSERT INTO order_items")) return [{ insertId: 43 }];
     if (sql.includes("INSERT INTO payments")) return [{ insertId: 44 }];
-    if (sql.includes("UPDATE payments") && sql.includes("transaction_reference")) { paymentSubmitted = true; assert.equal(args[0], "BANK-123"); assert.equal(args[2], "s3"); return [{ affectedRows: 1 }]; }
+    if (sql.includes("UPDATE payments") && sql.includes("transaction_reference")) { paymentSubmitted = true; assert.equal(args[0], null); assert.equal(args[2], "s3"); return [{ affectedRows: 1 }]; }
     if (sql.includes("UPDATE orders AS o") && sql.includes("payment_submitted")) return [{ affectedRows: 0 }];
     if (sql.includes("UPDATE orders AS o") && sql.includes("deposit_submitted")) return [{ affectedRows: 1 }];
     if (sql.startsWith("DELETE FROM cart_items")) { deleted.push(args); if (currentQuantity <= args[2]) currentQuantity = 0; return [{ affectedRows: 1 }]; }
@@ -72,7 +72,7 @@ test("an upload failure leaves the draft retryable; success creates one order an
   assert.equal((await service.completePreorderCheckout(5, draft.id, "BANK-123")).code, 500);
   assert.equal(orderCount, 0); assert.equal(draft.status, "pending");
   copyFails = false;
-  const result = await service.completePreorderCheckout(5, draft.id, "BANK-123");
+  const result = await service.completePreorderCheckout(5, draft.id);
   assert.equal(result.code, 201); assert.equal(result.data.orders[0].fulfillment_type, "preorder");
   assert.equal(orderCount, 1); assert.equal(copies, 1); assert.equal(paymentSubmitted, true);
   assert.deepEqual(deleted, [[7, 1, 2]]); assert.equal(currentQuantity, 2); assert.equal(draft.status, "completed"); assert.ok(commits >= 3);

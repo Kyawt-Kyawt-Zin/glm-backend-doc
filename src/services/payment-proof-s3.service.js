@@ -136,9 +136,9 @@ export const completeCustomerProofUpload = async ({
     return Response.badRequest("A valid upload ID is required");
   }
 
-  if (!cleanReference || cleanReference.length > 100) {
+  if (cleanReference.length > 100) {
     return Response.badRequest(
-      "A transaction reference of up to 100 characters is required",
+      "Transaction reference cannot exceed 100 characters",
     );
   }
 
@@ -250,7 +250,7 @@ export const completeCustomerProofUpload = async ({
     await paymentRepository.submitDepositProof({
       connection,
       paymentId: numericPaymentId,
-      transactionReference: cleanReference,
+      transactionReference: cleanReference || null,
       paymentProofPath: null,
       paymentProofDriver: "s3",
       paymentProofStorageKey: finalKey,
