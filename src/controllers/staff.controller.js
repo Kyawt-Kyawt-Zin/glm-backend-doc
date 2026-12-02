@@ -1,0 +1,16 @@
+import { Router } from "express";
+import { authenticate } from "../middlewares/auth.middleware.js";
+import { authorizeRoles } from "../middlewares/authorization.middleware.js";
+import * as staff from "../services/staff-account.service.js";
+const router = Router();
+const reply = (handler) => async (req, res) => { const response = await handler(req); return res.status(response.code).json(response); };
+router.post("/forgot-password", reply(req => staff.requestReset(req.body?.email)));
+router.post("/reset-password", reply(req => staff.completePassword(req.body?.token, req.body?.password)));
+router.post("/verify-email", reply(req => staff.completeEmail(req.body?.token)));
+router.use(authenticate, authorizeRoles("admin"));
+router.get("/", reply(() => staff.listStaff()));
+router.post("/", reply(req => staff.invite(req.body)));
+router.post("/:id/resend", reply(req => staff.resend(req.params.id)));
+router.patch("/:id/status", reply(req => staff.setStatus(req.params.id, req.body?.isActive)));
+router.post("/my-email", reply(req => staff.requestEmailChange(req.user.userId, req.body)));
+export default router;

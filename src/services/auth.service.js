@@ -18,6 +18,7 @@ const createSessionData = (user) => {
     {
       userId: user.id,
       role: user.role,
+      ...(user.role !== "customer" ? { authVersion: user.auth_version } : {}),
     },
     config.auth.jwtSecret,
     {

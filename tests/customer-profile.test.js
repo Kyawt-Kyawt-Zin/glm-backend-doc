@@ -11,7 +11,7 @@ const { default: pool } = await import("../src/helper/db_helper.js");
 const fixture = { id: 11, full_name: "Test Customer", email: "test@example.invalid", phone: "+971500000000", role: "customer", is_active: 1 };
 const updates = [];
 pool.execute = async (sql, values) => {
-  if (sql.includes("SELECT role, is_active, email FROM users")) {
+  if (sql.includes("SELECT role, is_active, email, auth_version FROM users")) {
     return [[{ role: values[0] === 22 ? "staff" : fixture.role, is_active: 1, email: fixture.email }]];
   }
   if (sql.includes("UPDATE users SET full_name")) {

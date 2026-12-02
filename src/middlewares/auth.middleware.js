@@ -28,7 +28,7 @@ export const authenticate = async (req, res, next) => {
 
   try {
     const user = await userRepository.findAuthenticationState(decodedToken.userId);
-    if (!user || !user.is_active || user.role !== decodedToken.role || isDeletedEmailMarker(user.email)) {
+    if (!user || !user.is_active || user.role !== decodedToken.role || (user.role !== "customer" && Number(decodedToken.authVersion || 0) !== Number(user.auth_version || 0)) || isDeletedEmailMarker(user.email)) {
       const response = Response.unauthorized("Account is inactive or unavailable");
       return res.status(response.code).json(response);
     }

@@ -20,7 +20,7 @@ const connection = {
 };
 pool.getConnection = async () => connection;
 pool.execute = async (sql) => {
-  if (sql.includes("SELECT role, is_active, email FROM users")) return [[{ role: "staff", is_active: 1, email: "test@example.invalid" }]];
+  if (sql.includes("SELECT role, is_active, email, auth_version FROM users")) return [[{ role: "staff", is_active: 1, email: "test@example.invalid" }]];
   throw new Error("Unexpected pool SQL");
 };
 const server = app.listen(0, "127.0.0.1");

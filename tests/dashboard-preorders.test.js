@@ -13,7 +13,7 @@ const rows = [
 ];
 let queryCount = 0;
 pool.execute = async (sql, values) => {
-  if (sql.includes("SELECT role, is_active, email FROM users")) return [[{ role: values[0] === 2 ? "customer" : "staff", is_active: 1, email: "test@example.invalid" }]];
+  if (sql.includes("SELECT role, is_active, email, auth_version FROM users")) return [[{ role: values[0] === 2 ? "customer" : "staff", is_active: 1, email: "test@example.invalid" }]];
   if (sql.includes("FROM orders") && sql.includes("order_items")) {
     queryCount += 1;
     assert.match(sql, /orders\.fulfillment_type\s*=\s*'preorder'/);

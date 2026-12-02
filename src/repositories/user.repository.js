@@ -71,7 +71,7 @@ export const deleteCustomerProfile = async (userId, email, marker, passwordHash)
   });
 
 export const findAuthenticationState = async (userId) => {
-  const [rows] = await pool.execute("SELECT role, is_active, email FROM users WHERE id = ? LIMIT 1", [userId]);
+  const [rows] = await pool.execute("SELECT role, is_active, email, auth_version FROM users WHERE id = ? LIMIT 1", [userId]);
   return rows[0] || null;
 };
 
@@ -320,7 +320,8 @@ export const update = async (
           email = ?,
           phone = ?,
           role = ?,
-          is_active = ?
+          is_active = ?,
+          auth_version = auth_version + 1
         WHERE id = ?
       `,
       [fullName, email, phone, role, isActive, id],
@@ -345,7 +346,7 @@ export const updateActiveStatus = async (id, isActive) => {
 
     const [result] = await connection.query(
       `UPDATE users
-      SET is_active = ?
+      SET is_active = ?, auth_version = auth_version + 1
       WHERE id = ?`,
       [isActive ? 1 : 0, id],
     );
@@ -368,7 +369,7 @@ export const deactivate = async (id) => {
     connection = await pool.getConnection();
 
     const [result] = await connection.query(
-      "UPDATE users SET is_active = FALSE WHERE id = ?",
+      "UPDATE users SET is_active = FALSE, auth_version = auth_version + 1 WHERE id = ?",
       [id],
     );
 
@@ -397,7 +398,8 @@ export const findForLogin = async (email) => {
         password_hash,
         phone,
         role,
-        is_active
+        is_active,
+        auth_version
       FROM users
       WHERE email = ?
       LIMIT 1`,

@@ -30,7 +30,7 @@ const connection = {
 };
 pool.getConnection = async () => connection;
 pool.execute = async (sql, values) => {
-  if (sql.includes("SELECT role, is_active, email FROM users")) return [[{ role: values[0] === 2 ? "customer" : values[0] === 3 ? "admin" : "staff", is_active: 1, email: "test@example.invalid" }]];
+  if (sql.includes("SELECT role, is_active, email, auth_version FROM users")) return [[{ role: values[0] === 2 ? "customer" : values[0] === 3 ? "admin" : "staff", is_active: 1, email: "test@example.invalid" }]];
   if (sql.includes("FROM orders") && sql.includes("users.full_name AS customer_name")) return [[order]];
   if (sql.includes("FROM order_items") && sql.includes("preorder_received_quantity")) return [[{ id: 10, preorder_received_quantity: received }]];
   if (sql.includes("FROM order_items")) return [[{ id: 10, quantity: 2, unit_price: 50, line_total: 100, deposit_percentage: 20 }]];
