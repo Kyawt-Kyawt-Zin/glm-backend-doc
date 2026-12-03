@@ -4,6 +4,7 @@ const buildCatalogFilters = ({
   search = "",
   category = null,
   gender = null,
+  featured = null,
 }) => {
   const conditions = [
     "products.is_active = TRUE",
@@ -15,6 +16,9 @@ const buildCatalogFilters = ({
         AND active_variants.is_active = TRUE
     )`,
   ];
+
+  if (featured === "new") conditions.push(`(SELECT MIN(pi.created_at) FROM product_images pi WHERE pi.product_id = products.id) > CURRENT_TIMESTAMP - INTERVAL 3 DAY AND (SELECT MIN(pi.created_at) FROM product_images pi WHERE pi.product_id = products.id) <= CURRENT_TIMESTAMP`);
+  if (featured === "popular") conditions.push(`EXISTS (SELECT 1 FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.product_id = products.id AND o.status <> 'cancelled')`);
 
   const values = [];
 
@@ -58,11 +62,13 @@ export const findAllForCatalog = async ({
   search = "",
   category = null,
   gender = null,
+  featured = null,
 }) => {
   const { whereClause, values } = buildCatalogFilters({
     search,
     category,
     gender,
+    featured,
   });
 
   const [[countResult]] = await pool.execute(
@@ -155,7 +161,7 @@ export const findAllForCatalog = async ({
       INNER JOIN categories
         ON categories.id = products.category_id
       ${whereClause}
-      ORDER BY products.name ASC
+      ORDER BY ${featured === "popular" ? "(SELECT COUNT(DISTINCT oi.order_id) FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE oi.product_id=products.id AND o.status <> 'cancelled') DESC, products.name ASC" : featured === "new" ? "(SELECT MIN(pi.created_at) FROM product_images pi WHERE pi.product_id=products.id) DESC, products.name ASC" : "products.name ASC"}
       LIMIT ? OFFSET ?
     `,
     [...values, limit, offset],

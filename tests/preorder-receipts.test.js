@@ -19,7 +19,7 @@ const connection = {
   rollback: async () => { rollbacks += 1; },
   release: () => {},
   execute: async (sql, values) => {
-    if (sql.startsWith("SELECT id, fulfillment_type, status FROM orders")) return [values[0] === 1 ? [order] : []];
+    if (sql.startsWith("SELECT id, fulfillment_type, status, delivery_method FROM orders")) return [values[0] === 1 ? [order] : []];
     if (sql.startsWith("SELECT id, quantity FROM order_items")) return [values[0] === 10 && values[1] === 1 ? [{ id: 10, quantity: 2 }] : []];
     if (sql.startsWith("UPDATE order_items SET preorder_received_quantity")) { received = values[0]; return [{ affectedRows: 1 }]; }
     if (sql.includes("FROM orders") && sql.includes("users.full_name AS customer_name")) { assert.match(sql, /FOR UPDATE/); return [[order]]; }

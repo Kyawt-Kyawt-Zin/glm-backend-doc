@@ -9,8 +9,11 @@ const { createOrderStatusEmail } = await import("../src/services/order-email.tem
 test("bank receipts are accepted for deposits or ready full and remaining payments", () => {
   const base = { payment_method:"bank_transfer", payment_record_status:"pending", order_status:"ready_for_delivery" };
   assert.equal(canSubmitBankTransferProof({...base,payment_type:"full_payment",fulfillment_type:"in_stock"}),true);
-  assert.equal(canSubmitBankTransferProof({...base,payment_type:"full_payment",fulfillment_type:"in_stock",order_status:"processing"}),false);
+  assert.equal(canSubmitBankTransferProof({...base,payment_type:"full_payment",fulfillment_type:"in_stock",order_status:"processing"}),true);
   assert.equal(canSubmitBankTransferProof({...base,payment_type:"remaining_balance",fulfillment_type:"preorder"}),true);
+  assert.equal(canSubmitBankTransferProof({...base,payment_type:"remaining_balance",fulfillment_type:"preorder",order_status:"processing",delivery_method:"standard",preorder_all_received:0}),false);
+  assert.equal(canSubmitBankTransferProof({...base,payment_type:"remaining_balance",fulfillment_type:"preorder",order_status:"processing",delivery_method:"standard",preorder_all_received:1}),true);
+  assert.equal(canSubmitBankTransferProof({...base,payment_type:"remaining_balance",fulfillment_type:"preorder",order_status:"processing",delivery_method:"pickup",preorder_all_received:1}),false);
   assert.equal(canSubmitBankTransferProof({...base,payment_type:"deposit",fulfillment_type:"preorder",order_status:"pending"}),true);
   assert.equal(canSubmitBankTransferProof({...base,payment_type:"deposit",fulfillment_type:"preorder",order_status:"cancelled"}),false);
   assert.equal(canSubmitBankTransferProof({...base,payment_type:"remaining_balance",fulfillment_type:"preorder",payment_record_status:"submitted"}),false);

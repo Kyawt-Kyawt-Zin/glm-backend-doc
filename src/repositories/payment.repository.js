@@ -114,7 +114,9 @@ export const findDepositByIdForUpdate = async (connection, paymentId) => {
 
         orders.fulfillment_type,
         orders.status AS order_status,
-        orders.payment_status
+        orders.payment_status,
+        orders.delivery_method,
+        (EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id=orders.id) AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id=orders.id AND oi.preorder_received_quantity < oi.quantity)) AS preorder_all_received
       FROM payments
       INNER JOIN orders ON orders.id = payments.order_id
       WHERE payments.id = ?
@@ -147,7 +149,9 @@ export const findCustomerDepositByIdForUpdate = async (
         orders.order_number,
         orders.fulfillment_type,
         orders.status AS order_status,
-        orders.payment_status
+        orders.payment_status,
+        orders.delivery_method,
+        (EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id=orders.id) AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id=orders.id AND oi.preorder_received_quantity < oi.quantity)) AS preorder_all_received
       FROM payments
       INNER JOIN orders
         ON orders.id = payments.order_id

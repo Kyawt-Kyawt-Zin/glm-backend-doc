@@ -30,6 +30,7 @@ export const getPublicCatalogProducts = async (query = {}) => {
       search,
       category,
       gender,
+      featured: ["new", "popular"].includes(query.featured) ? query.featured : null,
     });
 
     const productsWithImageUrls = await Promise.all(

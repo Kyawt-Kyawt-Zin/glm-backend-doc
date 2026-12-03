@@ -132,7 +132,9 @@ export const login = async ({ email, password }) => {
       );
     }
 
-    return Response.success(createSessionData(user), "Login successful");
+    const sessionUser = user.role === "customer" ? user : await userRepository.startStaffSession(user);
+    if (!sessionUser) return Response.unauthorized("Account details changed. Please sign in again.");
+    return Response.success(createSessionData(sessionUser), "Login successful");
   } catch (error) {
     console.error("login service error:", error.message);
 

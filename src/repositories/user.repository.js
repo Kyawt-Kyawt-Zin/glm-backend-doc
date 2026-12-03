@@ -416,3 +416,16 @@ export const findForLogin = async (email) => {
     }
   }
 };
+export const startStaffSession = async (user) => {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute("SELECT auth_version FROM users WHERE id=? AND email=? AND role=? AND password_hash=? AND is_active=1 FOR UPDATE", [user.id,user.email,user.role,user.password_hash]);
+    if (!rows.length) { await connection.rollback(); return null; }
+    const version = Number(rows[0].auth_version) + 1;
+    await connection.execute("UPDATE users SET auth_version=? WHERE id=?", [version,user.id]);
+    await connection.commit();
+    return { ...user, auth_version: version };
+  } catch (error) { await connection.rollback(); throw error; }
+  finally { connection.release(); }
+};

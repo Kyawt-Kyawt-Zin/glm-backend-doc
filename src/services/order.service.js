@@ -664,7 +664,7 @@ export const getMyOrderById = async (userId, orderId) => {
       {
         order: {
           ...formatOrderAmounts(order),
-          bank_payment_due_at: Number(order.bank_payment_ready_ms) > 0 ? new Date(Number(order.bank_payment_ready_ms) + 48 * 60 * 60 * 1000).toISOString() : null,
+          bank_payment_due_at: Number(order.bank_payment_ready_ms) > 0 ? new Date(Number(order.bank_payment_ready_ms) + (order.fulfillment_type === "in_stock" ? 72 : 48) * 60 * 60 * 1000).toISOString() : null,
           pickup_window: order.delivery_method === "pickup"
             ? pickupWindow(order.fulfillment_type === "preorder" ? order.pickup_ready_ms : order.pickup_confirmed_ms)
             : null,
@@ -820,7 +820,7 @@ export const updatePreorderReceivedQuantity = async (orderId, itemId, quantity) 
   try {
     connection = await orderRepository.getConnection();
     await connection.beginTransaction();
-    const [orders] = await connection.execute("SELECT id, fulfillment_type, status FROM orders WHERE id = ? FOR UPDATE", [numericOrderId]);
+    const [orders] = await connection.execute("SELECT id, fulfillment_type, status, delivery_method FROM orders WHERE id = ? FOR UPDATE", [numericOrderId]);
     if (!orders.length) { await connection.rollback(); return Response.notFound("Order not found"); }
     const order = orders[0];
     if (order.fulfillment_type !== "preorder" || !["confirmed", "processing", "ready_for_delivery", "ready_for_pickup"].includes(order.status)) {
@@ -833,8 +833,16 @@ export const updatePreorderReceivedQuantity = async (orderId, itemId, quantity) 
       await connection.rollback();
       return Response.badRequest("Received quantity cannot exceed the quantity ordered");
     }
+    let emailJobId = null;
+    const shouldCheckReadiness = order.status === "processing" && order.delivery_method !== "pickup";
+    const [before] = shouldCheckReadiness ? await connection.execute("SELECT COUNT(*) AS total, SUM(preorder_received_quantity < quantity) AS missing FROM order_items WHERE order_id=?", [numericOrderId]) : [[]];
     await connection.execute("UPDATE order_items SET preorder_received_quantity = ? WHERE id = ? AND order_id = ?", [received, numericItemId, numericOrderId]);
+    if (shouldCheckReadiness && Number(before[0]?.missing) > 0) {
+      const [after] = await connection.execute("SELECT COUNT(*) AS total, SUM(preorder_received_quantity < quantity) AS missing FROM order_items WHERE order_id=?", [numericOrderId]);
+      if (Number(after[0]?.total) > 0 && Number(after[0]?.missing) === 0) emailJobId = await enqueueOrderEmail(connection,numericOrderId,"status",{status:"processing",preorderReady:true});
+    }
     await connection.commit();
+    tryEmailJob(emailJobId);
     return Response.success({ order_item_id: numericItemId, preorder_received_quantity: received }, "Received quantity updated");
   } catch (error) {
     if (connection) await connection.rollback();
@@ -848,7 +856,7 @@ export const updatePreorderReceivedQuantity = async (orderId, itemId, quantity) 
 const allowedStatusTransitions = {
   pending: ["confirmed", "cancelled"],
   confirmed: ["processing", "cancelled"],
-  processing: ["ready_for_delivery", "ready_for_pickup", "cancelled"],
+  processing: ["out_for_delivery", "ready_for_pickup", "cancelled"],
   ready_for_delivery: ["out_for_delivery", "cancelled"],
   out_for_delivery: ["delivered"],
   ready_for_pickup: ["picked_up", "cancelled"],
@@ -1016,6 +1024,12 @@ export const updateOrderStatusForManagement = async (
       changedBy,
     });
 
+    if (nextStatus === "processing" && order.fulfillment_type === "in_stock") {
+      const [pendingPayments] = await connection.execute("SELECT id FROM payments WHERE order_id=? AND payment_type='full_payment' AND payment_method='bank_transfer' AND status='pending' LIMIT 1 FOR UPDATE", [numericOrderId]);
+      if (pendingPayments.length) {
+        await connection.execute("INSERT INTO in_stock_payment_deadlines (order_id, processing_history_id, started_at, due_at) SELECT ?, id, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 3 DAY) FROM order_status_history WHERE order_id=? AND new_status='processing' ORDER BY id DESC LIMIT 1 ON DUPLICATE KEY UPDATE processing_history_id=VALUES(processing_history_id), started_at=VALUES(started_at), due_at=VALUES(due_at)", [numericOrderId,numericOrderId]);
+      }
+    }
     const emailJobId = await enqueueOrderEmail(connection, numericOrderId, "status", { status: nextStatus });
     await connection.commit();
 

@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+process.env.VERCEL="1";
+const {default:pool}=await import("../src/helper/db_helper.js");
+const {startStaffSession}=await import("../src/repositories/user.repository.js");
+let version=0, lock=Promise.resolve();
+pool.getConnection=async()=>{let releaseLock;return {async beginTransaction(){const previous=lock;lock=new Promise(resolve=>{releaseLock=resolve;});await previous;},async execute(sql,args){if(sql.startsWith("SELECT auth_version"))return [[args[3]==="current-hash" ? {auth_version:version} : undefined].filter(Boolean)];if(sql.startsWith("UPDATE users SET auth_version")){version=args[0];return [{affectedRows:1}];}throw new Error("Unexpected query");},async commit(){releaseLock();},async rollback(){releaseLock();},release(){}};};
+const user={id:7,email:"staff@example.invalid",role:"staff",password_hash:"current-hash"};
+test("concurrent staff logins obtain distinct versions",async()=>{const [a,b]=await Promise.all([startStaffSession(user),startStaffSession(user)]);assert.deepEqual([a.auth_version,b.auth_version].sort(),[1,2]);assert.equal(version,2);});
+test("changed password prevents a stale login",async()=>{assert.equal(await startStaffSession({...user,password_hash:"old-hash"}),null);assert.equal(version,2);});
+test.after(()=>pool.end());
