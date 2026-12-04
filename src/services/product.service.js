@@ -48,6 +48,25 @@ export const getAllProducts = async () => {
   }
 };
 
+export const getPopularProducts = async () => {
+  try {
+    const products = await productRepository.findPopularProducts();
+
+    const productsWithImageUrls = await Promise.all(
+      products.map(resolvePrimaryImage),
+    );
+
+    return Response.success(
+      productsWithImageUrls,
+      "Popular products fetched successfully",
+    );
+  } catch (error) {
+    console.error("getPopularProducts service error:", error.message);
+
+    return Response.internalServerError("Unable to fetch popular products");
+  }
+};
+
 export const createProduct = async ({
   categoryId,
   name,

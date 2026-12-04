@@ -56,6 +56,12 @@ router.get("/", async (req, res) => {
   return res.status(response.code).json(response);
 });
 
+router.get("/popular", async (req, res) => {
+  const response = await productService.getPopularProducts();
+
+  return res.status(response.code).json(response);
+});
+
 router.post(
   "/",
   authenticate,
